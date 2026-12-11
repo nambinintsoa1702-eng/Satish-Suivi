@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>ProtoSuivi — Log Viewer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root {
+    --bg: #101317;
+    --panel: #161a20;
+    --panel-elev: #1d222a;
+    --panel-border: #272d37;
+    --ink: #e8edf2;
+    --ink-dim: #8a95a3;
+    --accent-teal: #49b6a6;
+    --accent-violet: #7b6ef6;
+    --accent-amber: #e39b4b;
+    --accent-soft: rgba(73, 182, 166, 0.12);
+    --radius: 12px;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.45;
+    overflow-x: hidden;
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: 540px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) 14px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  header {
+    padding: 16px 2px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  header h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+  }
+
+  header p {
+    margin: 2px 0 0;
+    color: var(--ink-dim);
+    font-size: 12px;
+  }
+
+  /* SOBRES BUTTONS WITH CORNER COLOR GRADIENTS */
+  button {
+    position: relative;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 10px;
+    border: 1px solid #2e3642;
+    color: var(--ink);
+    padding: 9px 13px;
+    background:
+      radial-gradient(circle at 0% 0%, rgba(73, 182, 166, 0.28), transparent 44%),
+      radial-gradient(circle at 100% 100%, rgba(123, 110, 246, 0.24), transparent 46%),
+      #191e26;
+    transition: transform 0.12s ease, border-color 0.15s ease;
+  }
+
+  button:hover {
+    border-color: #3d4859;
+  }
+
+  button:active {
+    transform: scale(0.98);
+  }
+
+  button.primary {
+    border-color: rgba(73, 182, 166, 0.55);
+    color: #eefcf9;
+    background:
+      radial-gradient(circle at 0% 0%, rgba(73, 182, 166, 0.45), transparent 52%),
+      radial-gradient(circle at 100% 100%, rgba(123, 110, 246, 0.34), transparent 52%),
+      #1b232c;
+  }
+
+  button.ghost {
+    border-color: #2b323d;
+    color: #cfd7e0;
+    background:
+      radial-gradient(circle at 100% 0%, rgba(227, 155, 75, 0.22), transparent 44%),
+      radial-gradient(circle at 0% 100%, rgba(73, 182, 166, 0.18), transparent 44%),
+      #171b22;
+  }
+
+  button.small {
+    padding: 7px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 10px;
+    padding: 9px 12px;
+    flex-shrink: 0;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .status {
+    font-size: 11px;
+    color: var(--ink-dim);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .filter-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    padding: 11px;
+    margin-bottom: 12px;
+  }
+
+  .date-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 9px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .field label {
+    font-size: 11px;
+    color: var(--ink-dim);
+    font-weight: 600;
+  }
+
+  input[type="date"],
+  input[type="text"],
+  textarea {
+    width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    background: var(--panel-elev);
+    border: 1px solid var(--panel-border);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 8px 9px;
+    color-scheme: dark;
+  }
+
+  input:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--accent-teal);
+  }
+
+  .filter-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-bottom: 14px;
+  }
+
+  .tab-btn {
+    color: var(--ink-dim);
+    padding: 10px 6px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .tab-btn.active {
+    color: var(--ink);
+    border-color: rgba(73, 182, 166, 0.55);
+    background:
+      radial-gradient(circle at 0% 0%, rgba(73, 182, 166, 0.34), transparent 52%),
+      radial-gradient(circle at 100% 100%, rgba(123, 110, 246, 0.26), transparent 52%),
+      #1b212b;
+  }
+
+  .tab-panel {
+    display: none;
+  }
+
+  .tab-panel.active {
+    display: block;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding: 0 2px;
+  }
+
+  .section-header h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent-teal);
+  }
+
+  .count {
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+
+  /* CALL CARDS */
+  .call-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .call-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .call-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .call-number {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent-teal);
+    border: 1px solid rgba(73, 182, 166, 0.35);
+    white-space: nowrap;
+  }
+
+  .call-datetime {
+    font-size: 13px;
+    font-weight: 600;
+    color: #c7d1dc;
+  }
+
+  .call-duration {
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-top: 2px;
+  }
+
+  /* NOTIFICATIONS TREE */
+  .app-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .app-branch {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .app-branch-header {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--panel-border);
+    border-radius: 0;
+    padding: 11px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    color: var(--ink);
+  }
+
+  .app-branch-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 700;
+    min-width: 0;
+    word-break: break-word;
+  }
+
+  .app-branch-meta {
+    font-size: 11px;
+    color: var(--accent-teal);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .notif-children {
+    padding: 6px 10px 10px 18px;
+  }
+
+  .notif-children.collapsed {
+    display: none;
+  }
+
+  .notif-node {
+    padding: 8px 10px;
+    margin-top: 6px;
+    background: rgba(255, 255, 255, 0.02);
+    border-left: 2px solid rgba(73, 182, 166, 0.45);
+    border-radius: 0 8px 8px 0;
+  }
+
+  .notif-time {
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-bottom: 2px;
+  }
+
+  .notif-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .notif-body {
+    font-size: 12px;
+    color: #c2ccd7;
+    margin-top: 2px;
+    word-break: break-word;
+  }
+
+  /* GPS MODERN CARDS & MAP */
+  .map-box {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+
+  #map {
+    width: 100%;
+    height: 260px;
+    background: #0b0e12;
+  }
+
+  .map-bar {
+    padding: 9px 12px;
+    font-size: 11px;
+    color: var(--ink-dim);
+    border-top: 1px solid var(--panel-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .gps-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .gps-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .gps-card:active {
+    border-color: var(--accent-teal);
+  }
+
+  .gps-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+
+  .gps-coords {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .gps-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .gps-acc {
+    font-size: 11px;
+    color: var(--accent-teal);
+    background: var(--accent-soft);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+
+  .gmaps-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 8px;
+    color: #eefcf9;
+    border: 1px solid rgba(73, 182, 166, 0.5);
+    background:
+      radial-gradient(circle at 0% 0%, rgba(73, 182, 166, 0.42), transparent 55%),
+      radial-gradient(circle at 100% 100%, rgba(123, 110, 246, 0.32), transparent 55%),
+      #1b232c;
+    text-decoration: none;
+  }
+
+  .empty {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    padding: 18px 14px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+
+  /* SETTINGS MODAL */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 10, 0.78);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 2000;
+    padding: 10px;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-sheet {
+    width: 100%;
+    max-width: 540px;
+    max-height: 88dvh;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 16px;
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .modal-head h3 {
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .modal-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .hint {
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header>
+    <div>
+      <h1>ProtoSuivi</h1>
+      <p>Mobile log viewer (calls, notifications, GPS)</p>
+    </div>
+    <button type="button" class="icon-btn" id="btnSettings" aria-label="Settings">
+      <span>⚙</span>
+      <span>Settings</span>
+    </button>
+  </header>
+
+  <div class="toolbar">
+    <button type="button" id="btnRefresh">Refresh</button>
+    <span class="status" id="status">Auto-refresh every 60s</span>
+  </div>
+
+  <!-- DATE FILTER -->
+  <div class="filter-card">
+    <div class="date-grid">
+      <div class="field">
+        <label for="startDate">Start date</label>
+        <input type="date" id="startDate">
+      </div>
+      <div class="field">
+        <label for="endDate">End date</label>
+        <input type="date" id="endDate">
+      </div>
+    </div>
+    <div class="filter-actions">
+      <button type="button" class="primary small" id="btnApplyFilter">Apply</button>
+      <button type="button" class="ghost small" id="btnYesterday">Yesterday</button>
+      <button type="button" class="ghost small" id="btnToday">Today</button>
+    </div>
+  </div>
+
+  <!-- 3 TABS -->
+  <nav class="tabs" aria-label="Log sections">
+    <button type="button" class="tab-btn active" data-tab="tab-calls">📞 Calls</button>
+    <button type="button" class="tab-btn" data-tab="tab-notifications">🔔 Notifs</button>
+    <button type="button" class="tab-btn" data-tab="tab-gps">📍 GPS</button>
+  </nav>
+
+  <!-- TAB 1: CALLS -->
+  <section id="tab-calls" class="tab-panel active">
+    <div class="section-header">
+      <h2>Call History</h2>
+      <span class="count" id="count-calls">0</span>
+    </div>
+    <div class="call-list" id="callsList">
+      <div class="empty">Loading calls…</div>
+    </div>
+  </section>
+
+  <!-- TAB 2: NOTIFICATIONS -->
+  <section id="tab-notifications" class="tab-panel">
+    <div class="section-header">
+      <h2>Notifications by App</h2>
+      <span class="count" id="count-notifications">0</span>
+    </div>
+    <div class="app-tree" id="notifsTree">
+      <div class="empty">Loading notifications…</div>
+    </div>
+  </section>
+
+  <!-- TAB 3: GPS -->
+  <section id="tab-gps" class="tab-panel">
+    <div class="section-header">
+      <h2>GPS Locations</h2>
+      <span class="count" id="count-gps">0</span>
+    </div>
+    <div class="map-box">
+      <div id="map"></div>
+      <div class="map-bar">
+        <span id="mapSummary">No GPS point selected</span>
+        <button type="button" class="ghost small" id="btnResetDates">All dates</button>
+      </div>
+    </div>
+    <div class="gps-list" id="gpsList">
+      <div class="empty">Loading GPS locations…</div>
+    </div>
+  </section>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <h3 id="settingsTitle">⚙ Settings</h3>
+      <button type="button" class="ghost small" id="btnCloseSettings">Close</button>
+    </div>
+
+    <div class="modal-form">
+      <div class="field">
+        <label for="cfgUid">Device UID (FIXED_UID)</label>
+        <input type="text" id="cfgUid" placeholder="e.g. ba9a25eeaba81fe0">
+      </div>
+
+      <div class="field">
+        <label for="cfgFirebaseJson">Firebase Config (JSON or JS object)</label>
+        <textarea id="cfgFirebaseJson" rows="7" spellcheck="false"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="primary" id="btnSaveSettings">Save & Reload</button>
+        <button type="button" class="ghost" id="btnResetDefault">Reset Default</button>
+      </div>
+      <div class="hint">Saved locally on this device in browser storage.</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<script>
+  const DEFAULT_FIREBASE_CONFIG = {
+    apiKey: "AIzaSyB0zTEKrlQqL0OqaWPJJgx9fSR0Ciw3q_I",
+    authDomain: "protosuis.firebaseapp.com",
+    databaseURL: "https://protosuis-default-rtdb.firebaseio.com",
+    projectId: "protosuis",
+    storageBucket: "protosuis.firebasestorage.app",
+    messagingSenderId: "56429063251",
+    appId: "1:56429063251:web:e0728b6a229fe8631b2aa6",
+    measurementId: "G-8GLPE3TZK8"
+  };
+
+  const DEFAULT_UID = "ba9a25eeaba81fe0";
+  const STORAGE_UID_KEY = "protosuis_cfg_uid_v1";
+  const STORAGE_FB_KEY = "protosuis_cfg_fb_v1";
+  const AUTO_REFRESH_MS = 60000;
+
+  const el = (id) => document.getElementById(id);
+
+  let db = null;
+  let allCalls = [];
+  let allNotifications = [];
+  let allPositions = [];
+  let autoRefreshTimer = null;
+  let isLoading = false;
+
+  let map = null;
+  let markersLayer = null;
+  let routeLine = null;
+
+  function loadSavedConfig() {
+    let uid = DEFAULT_UID;
+    let fbConfig = { ...DEFAULT_FIREBASE_CONFIG };
+
+    try {
+      const savedUid = localStorage.getItem(STORAGE_UID_KEY);
+      if (savedUid && savedUid.trim()) uid = savedUid.trim();
+    } catch (_) {}
+
+    try {
+      const savedFb = localStorage.getItem(STORAGE_FB_KEY);
+      if (savedFb) {
+        const parsed = JSON.parse(savedFb);
+        if (parsed && typeof parsed === "object" && parsed.projectId) {
+          fbConfig = { ...DEFAULT_FIREBASE_CONFIG, ...parsed };
+        }
+      }
+    } catch (_) {}
+
+    return { uid, fbConfig };
+  }
+
+  function parseLooseConfigInput(rawText) {
+    const trimmed = rawText.trim();
+    if (!trimmed) throw new Error("Firebase config cannot be empty.");
+    try {
+      return JSON.parse(trimmed);
+    } catch (_) {
+      const normalized = trimmed
+        .replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":')
+        .replace(/'/g, '"')
+        .replace(/,\s*([}\]])/g, "$1");
+      return JSON.parse(normalized);
+    }
+  }
+
+  function initFirestore() {
+    const { fbConfig } = loadSavedConfig();
+    if (!firebase.apps.length) {
+      firebase.initializeApp(fbConfig, "protosuis_app");
+    } else {
+      const existing = firebase.apps.find((a) => a.name === "protosuis_app");
+      if (existing) {
+        existing.delete().catch(() => {});
+        firebase.initializeApp(fbConfig, "protosuis_app");
+      }
+    }
+    const appInstance = firebase.app("protosuis_app");
+    db = appInstance.firestore();
+  }
+
+  function formatLocalInputDate(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function toMs(val) {
+    if (!val) return 0;
+    if (typeof val === "number") return val;
+    if (val && typeof val.toMillis === "function") return val.toMillis();
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  function formatDateTime(val) {
+    const ms = toMs(val);
+    if (!ms) return "Unknown date";
+    return new Date(ms).toLocaleString("en-US", {
+      month: "short",
+      day: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function formatDuration(sec) {
+    const total = Number.isFinite(Number(sec)) ? Math.max(0, Math.floor(Number(sec))) : 0;
+    const mins = Math.floor(total / 60);
+    const rem = total % 60;
+    return mins > 0 ? `${mins}m ${rem}s` : `${rem}s`;
+  }
+
+  function formatCallType(rawType) {
+    const clean = String(rawType || "").trim();
+    if (!clean) return "Call";
+    const norm = clean
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+    if (norm.startsWith("entrant") || norm.startsWith("incoming")) return "Incoming";
+    if (norm.startsWith("sortant") || norm.startsWith("outgoing")) return "Outgoing";
+    if (norm.startsWith("manque") || norm.startsWith("missed")) return "Missed";
+    if (norm.startsWith("rejete") || norm.startsWith("rejected")) return "Rejected";
+    if (norm.startsWith("boite") || norm.startsWith("voicemail")) return "Voicemail";
+    if (norm.startsWith("autre") || norm.startsWith("other")) return "Other";
+    if (norm === "test") return "Test";
+    return clean;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getDateBounds() {
+    const startStr = el("startDate").value;
+    const endStr = el("endDate").value;
+    let startMs = null;
+    let endMs = null;
+
+    if (startStr) {
+      const [y, m, d] = startStr.split("-").map(Number);
+      startMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+    }
+    if (endStr) {
+      const [y, m, d] = endStr.split("-").map(Number);
+      endMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+    }
+    return { startMs, endMs };
+  }
+
+  function inDateRange(ms, startMs, endMs) {
+    if (startMs === null && endMs === null) return true;
+    if (!ms) return false;
+    if (startMs !== null && ms < startMs) return false;
+    if (endMs !== null && ms > endMs) return false;
+    return true;
+  }
+
+  /* TABS */
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-tab");
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      el(target).classList.add("active");
+
+      if (target === "tab-gps") {
+        initMapIfNeeded();
+        setTimeout(() => map && map.invalidateSize(), 120);
+      }
+    });
+  });
+
+  /* FILTER CONTROLS */
+  el("btnApplyFilter").addEventListener("click", renderAll);
+
+  el("btnYesterday").addEventListener("click", () => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    const str = formatLocalInputDate(d);
+    el("startDate").value = str;
+    el("endDate").value = str;
+    renderAll();
+  });
+
+  el("btnToday").addEventListener("click", () => {
+    const str = formatLocalInputDate(new Date());
+    el("startDate").value = str;
+    el("endDate").value = str;
+    renderAll();
+  });
+
+  el("btnResetDates").addEventListener("click", () => {
+    el("startDate").value = "";
+    el("endDate").value = "";
+    renderAll();
+  });
+
+  el("btnRefresh").addEventListener("click", () => loadAll(false));
+
+  /* SETTINGS MODAL */
+  el("btnSettings").addEventListener("click", () => {
+    const { uid, fbConfig } = loadSavedConfig();
+    el("cfgUid").value = uid;
+    el("cfgFirebaseJson").value = JSON.stringify(fbConfig, null, 2);
+    el("settingsModal").classList.add("open");
+  });
+
+  el("btnCloseSettings").addEventListener("click", () => {
+    el("settingsModal").classList.remove("open");
+  });
+
+  el("settingsModal").addEventListener("click", (ev) => {
+    if (ev.target === el("settingsModal")) {
+      el("settingsModal").classList.remove("open");
+    }
+  });
+
+  el("btnSaveSettings").addEventListener("click", () => {
+    try {
+      const uidVal = el("cfgUid").value.trim();
+      if (!uidVal) {
+        alert("Please enter a valid Device UID.");
+        return;
+      }
+      const parsedFb = parseLooseConfigInput(el("cfgFirebaseJson").value);
+      localStorage.setItem(STORAGE_UID_KEY, uidVal);
+      localStorage.setItem(STORAGE_FB_KEY, JSON.stringify(parsedFb));
+      el("settingsModal").classList.remove("open");
+      initFirestore();
+      loadAll(false);
+    } catch (err) {
+      alert("Invalid Firebase config: " + err.message);
+    }
+  });
+
+  el("btnResetDefault").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_UID_KEY);
+    localStorage.removeItem(STORAGE_FB_KEY);
+    el("cfgUid").value = DEFAULT_UID;
+    el("cfgFirebaseJson").value = JSON.stringify(DEFAULT_FIREBASE_CONFIG, null, 2);
+  });
+
+  /* RENDER CALLS */
+  function renderCalls(calls) {
+    el("count-calls").textContent = `${calls.length}`;
+    if (!calls.length) {
+      el("callsList").innerHTML = '<div class="empty">No calls found for this filter.</div>';
+      return;
+    }
+
+    el("callsList").innerHTML = calls.map(({ data: d }) => `
+      <article class="call-card">
+        <div class="call-top">
+          <div class="call-number">${escapeHtml(d.number || "Unknown")}</div>
+          <span class="tag">${escapeHtml(formatCallType(d.type))}</span>
+        </div>
+        <div class="call-datetime">${escapeHtml(formatDateTime(d.date))}</div>
+        <div class="call-duration">Duration: ${escapeHtml(formatDuration(d.durationSec))}</div>
+      </article>
+    `).join("");
+  }
+
+  /* RENDER NOTIFICATIONS TREE BY APP */
+  function renderNotifications(notifs) {
+    el("count-notifications").textContent = `${notifs.length}`;
+    if (!notifs.length) {
+      el("notifsTree").innerHTML = '<div class="empty">No notifications found for this filter.</div>';
+      return;
+    }
+
+    const grouped = new Map();
+    for (const item of notifs) {
+      const pkg = item.data.packageName || "unknown.app";
+      if (!grouped.has(pkg)) grouped.set(pkg, []);
+      grouped.get(pkg).push(item.data);
+    }
+
+    const sortedApps = Array.from(grouped.entries()).sort((a, b) => b[1].length - a[1].length);
+
+    el("notifsTree").innerHTML = sortedApps.map(([pkg, entries], idx) => {
+      const childrenId = `branch-children-${idx}`;
+      const nodesHtml = entries.map((n) => `
+        <div class="notif-node">
+          <div class="notif-time">${escapeHtml(formatDateTime(n.postTime))}</div>
+          <div class="notif-title">${escapeHtml(n.title || "(no title)")}</div>
+          ${n.text ? `<div class="notif-body">${escapeHtml(n.text)}</div>` : ""}
+        </div>
+      `).join("");
+
+      return `
+        <div class="app-branch">
+          <button type="button" class="app-branch-header" onclick="toggleBranch('${childrenId}', this)">
+            <span class="app-branch-title">▾ 📦 ${escapeHtml(pkg)}</span>
+            <span class="app-branch-meta">${entries.length}</span>
+          </button>
+          <div class="notif-children" id="${childrenId}">
+            ${nodesHtml}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  window.toggleBranch = function(id, btn) {
+    const box = el(id);
+    if (!box) return;
+    const isHidden = box.classList.toggle("collapsed");
+    const titleSpan = btn.querySelector(".app-branch-title");
+    if (titleSpan) {
+      titleSpan.textContent = titleSpan.textContent.replace(isHidden ? "▾" : "▸", isHidden ? "▸" : "▾");
+    }
+  };
+
+  /* MAP & GPS */
+  function initMapIfNeeded() {
+    if (map) return;
+
+    const street = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "&copy; Esri" }
+    );
+    const satellite = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "&copy; Esri" }
+    );
+
+    map = L.map("map", {
+      center: [-18.1492, 49.4023],
+      zoom: 13,
+      layers: [street]
+    });
+
+    L.control.layers({ Street: street, Satellite: satellite }, null, { position: "topright" }).addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+  }
+
+  function updateMap(positions) {
+    initMapIfNeeded();
+    markersLayer.clearLayers();
+    if (routeLine) {
+      map.removeLayer(routeLine);
+      routeLine = null;
+    }
+
+    const valid = positions
+      .map((item) => {
+        const d = item.data;
+        const lat = typeof d.lat === "number" ? d.lat : parseFloat(d.lat);
+        const lon = typeof d.lon === "number" ? d.lon : parseFloat(d.lon);
+        return Number.isFinite(lat) && Number.isFinite(lon)
+          ? { lat, lon, time: formatDateTime(d.timestamp), acc: Math.round(d.accuracy || 0) }
+          : null;
+      })
+      .filter(Boolean);
+
+    if (!valid.length) {
+      el("mapSummary").textContent = "No valid coordinates";
+      return;
+    }
+
+    const ordered = [...valid].reverse();
+    const coords = ordered.map((p) => [p.lat, p.lon]);
+
+    if (coords.length > 1) {
+      routeLine = L.polyline(coords, { color: "#49b6a6", weight: 3, opacity: 0.85 }).addTo(map);
+    }
+
+    ordered.forEach((pt, idx) => {
+      const latest = idx === ordered.length - 1;
+      const gmaps = `https://www.google.com/maps?q=${pt.lat},${pt.lon}`;
+      const marker = L.circleMarker([pt.lat, pt.lon], {
+        radius: latest ? 8 : 5,
+        color: latest ? "#ffffff" : "#49b6a6",
+        weight: latest ? 2 : 1,
+        fillColor: latest ? "#e39b4b" : "#255851",
+        fillOpacity: 0.95
+      }).addTo(markersLayer);
+
+      marker.bindPopup(
+        `<strong>${latest ? "Latest point" : "Point #" + (idx + 1)}</strong><br>` +
+        `${escapeHtml(pt.time)}<br>` +
+        `${pt.lat.toFixed(5)}, ${pt.lon.toFixed(5)} (±${pt.acc}m)<br>` +
+        `<a href="${gmaps}" target="_blank" rel="noopener">Open in Google Maps</a>`
+      );
+    });
+
+    const first = valid[0];
+    map.setView([first.lat, first.lon], 15);
+    el("mapSummary").textContent = `${first.lat.toFixed(5)}, ${first.lon.toFixed(5)}`;
+  }
+
+  window.focusGps = function(lat, lon, label) {
+    initMapIfNeeded();
+    const gmaps = `https://www.google.com/maps?q=${lat},${lon}`;
+    map.setView([lat, lon], 16);
+    L.popup()
+      .setLatLng([lat, lon])
+      .setContent(
+        `<strong>${escapeHtml(label)}</strong><br>${lat.toFixed(5)}, ${lon.toFixed(5)}<br>` +
+        `<a href="${gmaps}" target="_blank" rel="noopener">Open in Google Maps</a>`
+      )
+      .openOn(map);
+    el("map").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  function renderGps(positions) {
+    el("count-gps").textContent = `${positions.length}`;
+    if (!positions.length) {
+      el("gpsList").innerHTML = '<div class="empty">No GPS locations found for this filter.</div>';
+      updateMap([]);
+      return;
+    }
+
+    el("gpsList").innerHTML = positions.map(({ data: d }) => {
+      const lat = typeof d.lat === "number" ? d.lat : parseFloat(d.lat);
+      const lon = typeof d.lon === "number" ? d.lon : parseFloat(d.lon);
+      const valid = Number.isFinite(lat) && Number.isFinite(lon);
+      const timeStr = formatDateTime(d.timestamp);
+      const acc = Math.round(d.accuracy || 0);
+      const gmapsUrl = valid ? `https://www.google.com/maps?q=${lat},${lon}` : "#";
+      const safeLabel = timeStr.replace(/'/g, "\\'");
+
+      return `
+        <article class="gps-card" ${valid ? `onclick="focusGps(${lat}, ${lon}, '${safeLabel}')"` : ""}>
+          <div class="gps-top">
+            <span>🕒 ${escapeHtml(timeStr)}</span>
+            <span class="gps-acc">±${acc}m</span>
+          </div>
+          <div class="gps-coords">
+            ${valid ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` : "Invalid coordinates"}
+          </div>
+          <div class="gps-footer">
+            <span class="call-duration">Tap card to center map</span>
+            ${valid ? `<a class="gmaps-btn" href="${gmapsUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Open in Google Maps ↗</a>` : ""}
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    updateMap(positions);
+  }
+
+  function renderAll() {
+    const { startMs, endMs } = getDateBounds();
+
+    const filteredCalls = allCalls.filter((c) => inDateRange(toMs(c.data.date), startMs, endMs));
+    const filteredNotifs = allNotifications.filter((n) => inDateRange(toMs(n.data.postTime), startMs, endMs));
+    const filteredGps = allPositions.filter((p) => inDateRange(toMs(p.data.timestamp), startMs, endMs));
+
+    renderCalls(filteredCalls);
+    renderNotifications(filteredNotifs);
+    renderGps(filteredGps);
+  }
+
+  async function loadAll(isBackground = false) {
+    if (isLoading) return;
+    isLoading = true;
+
+    if (!db) initFirestore();
+    const { uid } = loadSavedConfig();
+    if (!isBackground) {
+      el("status").textContent = "Loading…";
+    }
+
+    try {
+      const userDoc = db.collection("users").doc(uid);
+      const [callsSnap, notifsSnap, posSnap] = await Promise.all([
+        userDoc.collection("calls").get(),
+        userDoc.collection("notifications").get(),
+        userDoc.collection("positions").get()
+      ]);
+
+      allCalls = callsSnap.docs
+        .map((doc) => ({ id: doc.id, data: doc.data() }))
+        .sort((a, b) => toMs(b.data.date) - toMs(a.data.date));
+
+      allNotifications = notifsSnap.docs
+        .map((doc) => ({ id: doc.id, data: doc.data() }))
+        .sort((a, b) => toMs(b.data.postTime) - toMs(a.data.postTime));
+
+      allPositions = posSnap.docs
+        .map((doc) => ({ id: doc.id, data: doc.data() }))
+        .sort((a, b) => toMs(b.data.timestamp) - toMs(a.data.timestamp));
+
+      renderAll();
+      el("status").textContent = "Synced " + new Date().toLocaleTimeString("en-US") + " (60s)";
+    } catch (err) {
+      el("status").textContent = "Error: " + err.message;
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  function startAutoRefresh() {
+    if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+    autoRefreshTimer = setInterval(() => {
+      if (!document.hidden) {
+        loadAll(true);
+      }
+    }, AUTO_REFRESH_MS);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      loadAll(true);
+    }
+  });
+
+  initFirestore();
+  loadAll(false);
+  startAutoRefresh();
+</script>
+</body>
+</html>
